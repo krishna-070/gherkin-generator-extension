@@ -1041,3 +1041,101 @@ body {
   border-bottom: 1px solid var(--border);
   animation: blink 1.5s infinite;
 }
+
+/* ============================================================
+   MODE TOGGLE — Gherkin vs English Test Case
+   ============================================================ */
+
+.mode-toggle-bar {
+  display: flex;
+  align-items: center;
+  padding: 10px 14px 0;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.mode-toggle-group {
+  display: flex;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  padding: 3px;
+  gap: 2px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 220ms cubic-bezier(.4,0,.2,1);
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
+
+.mode-btn:hover:not(.active) {
+  color: var(--text-2);
+  background: var(--bg-hover);
+}
+
+.mode-btn.active {
+  background: var(--bg-2);
+  color: var(--text-1);
+  box-shadow: 0 1px 6px rgba(0,0,0,.35);
+  border: 1px solid var(--border-hi);
+}
+
+.mode-btn.active[data-mode="gherkin"] {
+  color: var(--accent);
+  border-color: rgba(0, 212, 170, .35);
+  background: linear-gradient(135deg, rgba(0,212,170,.08), var(--bg-2));
+}
+
+.mode-btn.active[data-mode="english"] {
+  color: var(--purple);
+  border-color: rgba(181, 122, 255, .35);
+  background: linear-gradient(135deg, rgba(181,122,255,.08), var(--bg-2));
+}
+
+.mode-btn-icon { font-size: 14px; line-height: 1; }
+
+/* ── English-specific config fields ── */
+
+.eng-meta-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 0;
+}
+
+.eng-half {
+  flex: 1;
+  margin-bottom: 10px;
+}
+
+/* ── English test case output syntax highlight ── */
+
+.eng-title    { color: var(--text-1); font-weight: 700; font-size: 12.5px; }
+.eng-label    { color: var(--accent); font-weight: 700; }
+.eng-section  { color: var(--purple); font-weight: 700; letter-spacing: .6px; }
+.eng-step-num { color: var(--blue); font-weight: 700; }
+.eng-value    { color: #a8ff78; }
+.eng-sep      { color: var(--border-hi); }
+.eng-meta-val { color: var(--yellow); }
+.eng-note     { color: var(--text-3); font-style: italic; }
+.eng-bullet   { color: var(--accent); }
+.eng-result   { color: var(--accent); font-weight: 600; }
+.eng-td-head  { color: var(--purple); font-weight: 700; }
+.eng-td-val   { color: #a8ff78; }
