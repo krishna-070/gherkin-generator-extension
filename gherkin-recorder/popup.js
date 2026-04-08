@@ -10,6 +10,7 @@ let isPaused = false;
 let startTime = null;
 let timerInterval = null;
 let editingIndex = null;
+let outputMode = 'gherkin'; // 'gherkin' | 'english'
 
 // ----- DOM Refs -----
 const $ = id => document.getElementById(id);
@@ -102,12 +103,22 @@ function bindEvents() {
   $('btnDownload').addEventListener('click', downloadGherkin);
   $('btnSaveScenario').addEventListener('click', saveScenario);
 
+  // Mode toggle
+  $('modeGherkin').addEventListener('click', () => setOutputMode('gherkin'));
+  $('modeEnglish').addEventListener('click', () => setOutputMode('english'));
+
   // Real-time Gherkin refresh on name change
   featureName.addEventListener('input',  updateGherkin);
   scenarioName.addEventListener('input', updateGherkin);
   tagsInput.addEventListener('input',    updateGherkin);
   $('optDedupe').addEventListener('change', updateGherkin);
   $('optSmartNav').addEventListener('change', updateGherkin);
+
+  // English mode field live-refresh
+  ['tcPriority', 'tcType', 'tcObjective', 'tcExpected', 'optDedupeEng', 'optIncludeTestData'].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener(el.tagName === 'SELECT' ? 'change' : el.type === 'checkbox' ? 'change' : 'input', updateGherkin);
+  });
 
   // Step search / filter
   stepSearch.addEventListener('input', () => renderSteps(stepSearch.value));
@@ -499,31 +510,103 @@ function addManualAssert() {
   showToast('Assertion added!', 'success');
 }
 
+// ── Mode switching ──────────────────────────────────────
+function setOutputMode(mode) {
+  outputMode = mode;
+
+  // Toggle active class on buttons
+  $('modeGherkin').classList.toggle('active', mode === 'gherkin');
+  $('modeEnglish').classList.toggle('active', mode === 'english');
+
+  // Show/hide config sections
+  $('gherkinOnlyFields').style.display  = mode === 'gherkin'  ? '' : 'none';
+  $('englishOnlyFields').style.display  = mode === 'english'  ? '' : 'none';
+
+  // Update header labels
+  const labelFeature  = $('labelFeature');
+  const labelScenario = $('labelScenario');
+  if (labelFeature)  labelFeature.textContent  = mode === 'english' ? 'Module Name' : 'Feature Name';
+  if (labelScenario) labelScenario.textContent = mode === 'english' ? 'Test Case Title' : 'Scenario Name';
+
+  // Update output header + download button label
+  const outputTitle  = $('outputTitle');
+  const downloadLabel= $('downloadLabel');
+  if (outputTitle)   outputTitle.textContent   = mode === 'english' ? 'Generated Test Case' : 'Generated Feature File';
+  if (downloadLabel) downloadLabel.textContent = mode === 'english' ? '.txt' : '.feature';
+
+  // Auto-fill English fields from Gherkin values on first switch
+  if (mode === 'english') {
+    const obj = $('tcObjective');
+    if (obj && !obj.value.trim()) {
+      obj.placeholder = buildObjectivePlaceholder();
+    }
+    const exp = $('tcExpected');
+    if (exp && !exp.value.trim()) {
+      exp.placeholder = buildExpectedPlaceholder();
+    }
+  }
+
+  updateGherkin();
+}
+
+function buildObjectivePlaceholder() {
+  const s = (scenarioName?.value || '').toLowerCase();
+  if (s.includes('login'))    return 'Verify user can log in with valid credentials';
+  if (s.includes('register')) return 'Verify new user account creation works correctly';
+  if (s.includes('search'))   return 'Verify search returns relevant results';
+  return 'Describe what this test case verifies…';
+}
+function buildExpectedPlaceholder() {
+  const s = (scenarioName?.value || '').toLowerCase();
+  if (s.includes('login'))  return 'User is redirected to dashboard';
+  if (s.includes('logout')) return 'User is redirected to login page';
+  if (s.includes('submit')) return 'Success confirmation is displayed';
+  return 'Describe the expected outcome…';
+}
+
 
 //  GHERKIN GENERATION
 
 function updateGherkin() {
   const feature  = featureName.value.trim()  || 'My Feature';
   const scenario = scenarioName.value.trim() || 'My Scenario';
-  const tags     = tagsInput.value.trim();
-  const dedupe   = $('optDedupe').checked;
+  const dedupe   = outputMode === 'english'
+    ? ($('optDedupeEng')?.checked ?? true)
+    : ($('optDedupe')?.checked    ?? true);
 
   let workingSteps = [...steps];
   if (dedupe) workingSteps = deduplicateSteps(workingSteps);
 
-  // Handle manual assert overrides
-  workingSteps = workingSteps.map(s => {
-    if (s.gherkinOverride) return { ...s, _overrideText: s.gherkinOverride };
-    return s;
-  });
-
   if (workingSteps.length === 0) {
-    gherkinOutput.innerHTML = `<span class="placeholder-text">Record some steps to generate Gherkin output...</span>`;
+    gherkinOutput.innerHTML = outputMode === 'english'
+      ? `<span class="placeholder-text">Record some steps to generate your test case...</span>`
+      : `<span class="placeholder-text">Record some steps to generate Gherkin output...</span>`;
     return;
   }
 
-  const raw = generateGherkinWithOverrides(workingSteps, feature, scenario, tags);
-  gherkinOutput.innerHTML = syntaxHighlight(raw);
+  if (outputMode === 'english') {
+    // ── English Test Case mode ──
+    const raw = generateEnglishTestCase(workingSteps, {
+      featureName:    feature,
+      scenarioName:   scenario,
+      priority:       $('tcPriority')?.value    || 'Medium',
+      testType:       $('tcType')?.value        || 'Functional',
+      objective:      $('tcObjective')?.value   || '',
+      expectedResult: $('tcExpected')?.value    || '',
+      dedupe,
+      includeTestData: $('optIncludeTestData')?.checked ?? true,
+    });
+    gherkinOutput.innerHTML = syntaxHighlightEnglish(raw);
+  } else {
+    // ── Gherkin BDD mode ──
+    const tags = tagsInput.value.trim();
+    workingSteps = workingSteps.map(s => {
+      if (s.gherkinOverride) return { ...s, _overrideText: s.gherkinOverride };
+      return s;
+    });
+    const raw = generateGherkinWithOverrides(workingSteps, feature, scenario, tags);
+    gherkinOutput.innerHTML = syntaxHighlight(raw);
+  }
 }
 
 function generateGherkinWithOverrides(steps, featureName, scenarioName, tags) {
@@ -585,9 +668,36 @@ function syntaxHighlight(text) {
 
 //  EXPORT
 
+function getRawOutput() {
+  const feature  = featureName.value.trim()  || 'My Feature';
+  const scenario = scenarioName.value.trim() || 'My Scenario';
+  const dedupe   = outputMode === 'english'
+    ? ($('optDedupeEng')?.checked ?? true)
+    : ($('optDedupe')?.checked    ?? true);
+  let ws = [...steps];
+  if (dedupe) ws = deduplicateSteps(ws);
+
+  if (outputMode === 'english') {
+    return generateEnglishTestCase(ws, {
+      featureName:    feature,
+      scenarioName:   scenario,
+      priority:       $('tcPriority')?.value    || 'Medium',
+      testType:       $('tcType')?.value        || 'Functional',
+      objective:      $('tcObjective')?.value   || '',
+      expectedResult: $('tcExpected')?.value    || '',
+      dedupe,
+      includeTestData: $('optIncludeTestData')?.checked ?? true,
+    });
+  }
+
+  const tags = tagsInput.value.trim();
+  ws = ws.map(s => s.gherkinOverride ? { ...s, _overrideText: s.gherkinOverride } : s);
+  return generateGherkinWithOverrides(ws, feature, scenario, tags);
+}
+
 function copyGherkin() {
-  const text = getRawGherkin();
-  if (!text || text.includes('Record some steps')) {
+  const text = getRawOutput();
+  if (!text || steps.length === 0) {
     showToast('Nothing to copy — record some steps first', 'error');
     return;
   }
@@ -606,12 +716,14 @@ function copyGherkin() {
 }
 
 function downloadGherkin() {
-  const text = getRawGherkin();
+  const text = getRawOutput();
   if (!text || steps.length === 0) {
     showToast('Nothing to download — record some steps first', 'error');
     return;
   }
-  const filename = `${sanitizeFilename(scenarioName.value || 'scenario')}.feature`;
+  const sc  = scenarioName.value || 'scenario';
+  const ext = outputMode === 'english' ? '.txt' : '.feature';
+  const filename = `${sanitizeFilename(sc)}${ext}`;
   const blob = new Blob([text], { type: 'text/plain' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
@@ -623,13 +735,8 @@ function downloadGherkin() {
 }
 
 function getRawGherkin() {
-  const feature  = featureName.value.trim()  || 'My Feature';
-  const scenario = scenarioName.value.trim() || 'My Scenario';
-  const tags     = tagsInput.value.trim();
-  const dedupe   = $('optDedupe').checked;
-  let workingSteps = [...steps];
-  if (dedupe) workingSteps = deduplicateSteps(workingSteps);
-  return generateGherkinWithOverrides(workingSteps, feature, scenario, tags);
+  // Alias kept for backward compatibility with saveScenario
+  return getRawOutput();
 }
 
 

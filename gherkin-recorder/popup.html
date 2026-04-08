@@ -98,47 +98,109 @@
 
   <!-- ══════════════════════ TAB: GHERKIN ══════════════════════ -->
   <div class="tab-panel" id="tab-gherkin">
+    <!-- ── Mode toggle ── -->
+    <div class="mode-toggle-bar">
+      <div class="mode-toggle-group">
+        <button class="mode-btn active" id="modeGherkin" data-mode="gherkin">
+          <span class="mode-btn-icon">🥒</span> Gherkin BDD
+        </button>
+        <button class="mode-btn" id="modeEnglish" data-mode="english">
+          <span class="mode-btn-icon">📝</span> Normal Test Case
+        </button>
+      </div>
+    </div>
 
     <div class="gherkin-config">
+       <!-- Shared fields -->
       <div class="field-row">
-        <label class="field-label">Feature Name</label>
+        <label class="field-label" id="labelFeature">Feature Name</label>
         <input type="text" id="featureName" class="text-input" value="My Feature" placeholder="e.g. User Authentication" />
       </div>
       <div class="field-row">
-        <label class="field-label">Scenario Name</label>
+        <label class="field-label" id="labelScenario">Scenario Name</label>
         <input type="text" id="scenarioName" class="text-input" value="My Scenario" placeholder="e.g. Successful login" />
       </div>
-      <div class="field-row">
-        <label class="field-label">Tags <span class="field-hint">(optional)</span></label>
-        <input type="text" id="tagsInput" class="text-input" placeholder="e.g. @smoke @regression" />
+
+      <!-- Gherkin-only fields -->
+      <div id="gherkinOnlyFields">
+        <div class="field-row">
+          <label class="field-label">Tags <span class="field-hint">(optional)</span></label>
+          <input type="text" id="tagsInput" class="text-input" placeholder="e.g. @smoke @regression" />
+        </div>
+        <div class="gherkin-options">
+          <label class="toggle-label">
+            <input type="checkbox" id="optDedupe" checked />
+            <span class="toggle-slider"></span>
+            <span>Remove duplicate steps</span>
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="optSmartNav" checked />
+            <span class="toggle-slider"></span>
+            <span>Smart URL names</span>
+          </label>
+        </div>
       </div>
 
-      <div class="gherkin-options">
-        <label class="toggle-label">
-          <input type="checkbox" id="optDedupe" checked />
-          <span class="toggle-slider"></span>
-          <span>Remove duplicate steps</span>
-        </label>
-        <label class="toggle-label">
-          <input type="checkbox" id="optSmartNav" checked />
-          <span class="toggle-slider"></span>
-          <span>Smart URL names</span>
-        </label>
+      <!-- English-only fields -->
+      <div id="englishOnlyFields" style="display:none">
+        <div class="eng-meta-row">
+          <div class="field-row eng-half">
+            <label class="field-label">Priority</label>
+            <select id="tcPriority" class="text-input select-input">
+              <option value="High">🔴 High</option>
+              <option value="Medium" selected>🟡 Medium</option>
+              <option value="Low">🟢 Low</option>
+              <option value="Critical">⚠️ Critical</option>
+            </select>
+          </div>
+          <div class="field-row eng-half">
+            <label class="field-label">Test Type</label>
+            <select id="tcType" class="text-input select-input">
+              <option value="Functional" selected>Functional</option>
+              <option value="Regression">Regression</option>
+              <option value="Smoke">Smoke</option>
+              <option value="Sanity">Sanity</option>
+              <option value="E2E">End-to-End</option>
+              <option value="UAT">UAT</option>
+              <option value="Integration">Integration</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-row">
+          <label class="field-label">Objective <span class="field-hint">(auto-filled)</span></label>
+          <input type="text" id="tcObjective" class="text-input" placeholder="What this test verifies..." />
+        </div>
+        <div class="field-row">
+          <label class="field-label">Expected Result <span class="field-hint">(auto-filled)</span></label>
+          <input type="text" id="tcExpected" class="text-input" placeholder="e.g. User is redirected to dashboard" />
+        </div>
+        <div class="gherkin-options">
+          <label class="toggle-label">
+            <input type="checkbox" id="optDedupeEng" checked />
+            <span class="toggle-slider"></span>
+            <span>Remove duplicate steps</span>
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="optIncludeTestData" checked />
+            <span class="toggle-slider"></span>
+            <span>Include Test Data table</span>
+          </label>
+        </div>
       </div>
     </div>
 
     <!-- Output -->
     <div class="gherkin-output-section">
       <div class="gherkin-output-header">
-        <span class="output-title">Generated Feature File</span>
+        <span class="output-title" id="outputTitle">Generated Feature File</span>
         <div class="output-actions">
           <button class="action-btn" id="btnRefresh" title="Regenerate">🔄</button>
           <button class="action-btn" id="btnCopy">📋 Copy</button>
-          <button class="action-btn" id="btnDownload">💾 .feature</button>
+          <button class="action-btn" id="btnDownload">💾 <span id="downloadLabel">.feature</span></button>
           <button class="action-btn save-action-btn" id="btnSaveScenario">🗂 Save</button>
         </div>
       </div>
-      <pre class="gherkin-code" id="gherkinOutput"><span class="placeholder-text">Start recording to generate Gherkin output...</span></pre>
+      <pre class="gherkin-code" id="gherkinOutput"><span class="placeholder-text">Start recording to generate output...</span></pre>
     </div>
 
   </div>
