@@ -1,3 +1,6 @@
+ /* Gherkin Test Recorder UI */
+/* Dark professional theme with teal accents */
+
 /* ---- Reset & Base ---- */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -923,4 +926,118 @@ body {
   gap: 8px;
   padding: 10px 16px 14px;
   border-top: 1px solid var(--border);
+}
+
+/* ============================================================
+   VIDEO RECORDING — Button, Badge, Preview Panel
+   ============================================================ */
+
+/* Video button in controls bar */
+.video-btn {
+  color: var(--text-3);
+  border-color: var(--border);
+}
+
+.video-btn:hover:not(:disabled) {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.video-btn.recording {
+  background: linear-gradient(135deg, #2a1018, #30141e);
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.video-btn.recording span {
+  animation: blink 1.2s infinite;
+}
+
+.video-btn.processing {
+  border-color: var(--yellow);
+  color: var(--yellow);
+  cursor: wait;
+}
+
+/* Video recording badge in stats bar */
+.video-chip {
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: rgba(255, 77, 106, .12);
+  border: 1px solid rgba(255, 77, 106, .35);
+  color: var(--red);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  animation: blink 1.2s infinite;
+}
+
+/* Video preview panel */
+.video-preview-panel {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-1);
+  flex-shrink: 0;
+  animation: slideIn 200ms ease;
+}
+
+.video-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.video-preview-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.video-size-label {
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.video-discard-btn {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: none;
+  background: var(--bg-3);
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 11px;
+  transition: all var(--transition);
+}
+.video-discard-btn:hover {
+  background: rgba(255, 77, 106, .2);
+  color: var(--red);
+}
+
+#videoPlayer {
+  width: 100%;
+  display: block;
+  max-height: 200px;
+  background: #000;
+  outline: none;
+}
+
+/* Processing spinner overlay */
+.video-processing-overlay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--yellow);
+  background: var(--bg-1);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  animation: blink 1.5s infinite;
 }

@@ -1,4 +1,4 @@
-// gherkin-generator : Rule-Based Gherkin Generator
+// Rule-Based Gherkin Generator
 // Converts recorded action steps into proper Gherkin BDD syntax.
 
 'use strict';

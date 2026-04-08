@@ -41,6 +41,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
       <span>Clear</span>
     </button>
+    <button class="ctrl-btn video-btn" id="btnVideoRecord" title="Record Video of this tab session">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 10l4.553-2.276A1 1 0 0121 8.723v6.554a1 1 0 01-1.447.894L15 14v-4z"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>
+      <span id="videoBtnLabel">Video</span>
+    </button>
   </div>
 
   <!-- ══════════════════════ STATS BAR ══════════════════════ -->
@@ -56,6 +60,22 @@
     <div class="stat-item" id="pausedBadge" style="display:none">
       <span class="paused-chip">⏸ PAUSED</span>
     </div>
+    <div class="stat-item" id="videoBadge" style="display:none">
+      <span class="video-chip">⏺ REC VIDEO</span>
+    </div>
+  </div>
+
+  <!-- Video preview panel — shown after recording stops -->
+  <div class="video-preview-panel" id="videoPreviewPanel" style="display:none">
+    <div class="video-preview-header">
+      <span class="video-preview-title">🎬 Recorded Video</span>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span class="video-size-label" id="videoSizeLabel"></span>
+        <button class="action-btn" id="btnVideoDownload">💾 Download</button>
+        <button class="video-discard-btn" id="btnVideoDiscard" title="Discard video">✕</button>
+      </div>
+    </div>
+    <video id="videoPlayer" controls playsinline></video>
   </div>
 
   <!-- ══════════════════════ TABS ══════════════════════ -->
@@ -216,7 +236,7 @@
     <div class="settings-section">
       <h4 class="settings-heading">Data</h4>
       <button class="danger-btn" id="btnClearAll">🗑 Clear All Saved Scenarios</button>
-      <div class="version-info">Gherkin Recorder v1.0.0</div>
+      <div class="version-info">Gherkin Recorder v2.0.0</div>
     </div>
 
   </div>

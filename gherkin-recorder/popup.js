@@ -11,6 +11,12 @@ let startTime = null;
 let timerInterval = null;
 let editingIndex = null;
 
+// Video state
+let isVideoRecording = false;
+let isVideoPaused    = false;
+let isVideoProcessing = false;
+let videoDataUrl     = null;
+
 // ----- DOM Refs -----
 const $ = id => document.getElementById(id);
 const statusBadge     = $('statusBadge');
@@ -34,10 +40,20 @@ const editModal       = $('editModal');
 const assertModal     = $('assertModal');
 const toast           = $('toast');
 
+// Video DOM refs (resolved after DOMContentLoaded)
+let btnVideo, videoBadge, videoPreviewPanel, videoPlayer, videoBtnLabel;
+
 
 //  INIT
 
 document.addEventListener('DOMContentLoaded', async () => {
+  // Assign video DOM refs after DOM is ready
+  btnVideo          = $('btnVideoRecord');
+  videoBadge        = $('videoBadge');
+  videoPreviewPanel = $('videoPreviewPanel');
+  videoPlayer       = $('videoPlayer');
+  videoBtnLabel     = $('videoBtnLabel');
+
   await loadState();
   bindEvents();
   loadSavedScenarios();
@@ -47,13 +63,16 @@ async function loadState() {
   return new Promise(resolve => {
     chrome.runtime.sendMessage({ type: 'GET_STATE' }, (resp) => {
       if (chrome.runtime.lastError || !resp) { resolve(); return; }
-      steps       = resp.steps || [];
-      isRecording = resp.isRecording || false;
-      isPaused    = resp.isPaused || false;
-      startTime   = resp.startTime || null;
+      steps            = resp.steps || [];
+      isRecording      = resp.isRecording || false;
+      isPaused         = resp.isPaused || false;
+      startTime        = resp.startTime || null;
+      isVideoRecording = resp.isVideoRecording || false;
+      isVideoPaused    = resp.isVideoPaused || false;
 
       renderSteps();
       updateUIState();
+      updateVideoUI();
       updateGherkin();
 
       if (isRecording && startTime) startTimer();
@@ -67,17 +86,27 @@ async function loadState() {
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message.type === 'STATE_UPDATE') {
-    const prevCount = steps.length;
-    steps       = message.steps || [];
-    isRecording = message.isRecording;
-    isPaused    = message.isPaused;
+    const prevCount      = steps.length;
+    steps                = message.steps || [];
+    isRecording          = message.isRecording;
+    isPaused             = message.isPaused;
+    isVideoRecording     = message.isVideoRecording || false;
+    isVideoPaused        = message.isVideoPaused    || false;
 
-    // Only re-render if step count changed (avoid flicker on edits)
-    if (steps.length !== prevCount) {
-      renderSteps();
-    }
+    if (steps.length !== prevCount) renderSteps();
     updateStepCount();
     updateGherkin();
+    updateVideoUI();
+  }
+
+  // Background relays finished video data URL here
+  if (message.type === 'VIDEO_READY') {
+    isVideoRecording  = false;
+    isVideoProcessing = false;
+    videoDataUrl      = message.dataUrl;
+    updateVideoUI();
+    showVideoPreview(message.dataUrl, message.size);
+    showToast('✅ Video ready! Click Download.', 'success');
   }
 });
 
@@ -90,6 +119,9 @@ function bindEvents() {
   btnPause.addEventListener('click', pauseRecording);
   btnStop.addEventListener('click',  stopRecording);
   btnClear.addEventListener('click', clearSteps);
+
+  // Video recording
+  btnVideo.addEventListener('click', handleVideoButton);
 
   // Tab switching
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -763,9 +795,9 @@ function exportAllScenarios() {
   });
 }
 
-
+a
 //  TAB SWITCHING
-
+a
 function switchTab(tabName) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.tab-panel').forEach(p => {
@@ -793,6 +825,169 @@ function showToast(msg, type = 'success') {
   toastTimeout = setTimeout(() => {
     toast.classList.remove('show');
   }, 2400);
+}
+
+
+//  VIDEO RECORDING
+
+/** Main handler for the Video button — toggles start/pause/stop */
+function handleVideoButton() {
+  if (isVideoProcessing) return; // wait for encoding
+
+  if (!isVideoRecording) {
+    // START
+    startVideoRecording();
+  } else if (!isVideoPaused) {
+    // PAUSE
+    chrome.runtime.sendMessage({ type: 'PAUSE_VIDEO_RECORDING' }, (resp) => {
+      if (resp && resp.success) {
+        isVideoPaused = true;
+        updateVideoUI();
+        showToast('Video paused', 'info');
+      }
+    });
+  } else {
+    // RESUME
+    chrome.runtime.sendMessage({ type: 'RESUME_VIDEO_RECORDING' }, (resp) => {
+      if (resp && resp.success) {
+        isVideoPaused = false;
+        updateVideoUI();
+        showToast('Video resumed', 'success');
+      }
+    });
+  }
+}
+
+function startVideoRecording() {
+  // Hide any stale preview
+  if (videoPreviewPanel) videoPreviewPanel.style.display = 'none';
+  videoDataUrl = null;
+
+  btnVideo.disabled = true;
+  videoBtnLabel.textContent = '...';
+
+  chrome.runtime.sendMessage({ type: 'START_VIDEO_RECORDING' }, (resp) => {
+    btnVideo.disabled = false;
+    if (resp && resp.success) {
+      isVideoRecording  = true;
+      isVideoPaused     = false;
+      isVideoProcessing = false;
+      updateVideoUI();
+      showToast('🔴 Video recording started!', 'success');
+    } else {
+      const err = resp ? resp.error : 'Unknown error';
+      showToast('Video error: ' + err, 'error');
+      videoBtnLabel.textContent = 'Video';
+      btnVideo.className = 'ctrl-btn video-btn';
+    }
+  });
+}
+
+function stopVideoRecording() {
+  chrome.runtime.sendMessage({ type: 'STOP_VIDEO_RECORDING' }, (resp) => {
+    if (resp && resp.success) {
+      isVideoRecording  = false;
+      isVideoProcessing = true; // show "processing" state while encoding
+      updateVideoUI();
+      showToast('⏳ Processing video...', 'info');
+    }
+  });
+}
+
+/** Update video button appearance + badge based on current state */
+function updateVideoUI() {
+  if (!btnVideo) return;
+
+  if (isVideoProcessing) {
+    btnVideo.className           = 'ctrl-btn video-btn processing';
+    videoBtnLabel.textContent    = 'Processing…';
+    btnVideo.disabled            = true;
+    if (videoBadge) videoBadge.style.display = 'none';
+    return;
+  }
+
+  btnVideo.disabled = false;
+
+  if (!isVideoRecording) {
+    // Idle — show normal state
+    btnVideo.className        = 'ctrl-btn video-btn';
+    videoBtnLabel.textContent = 'Video';
+    if (videoBadge) videoBadge.style.display = 'none';
+  } else if (isVideoPaused) {
+    // Paused — show resume option
+    btnVideo.className        = 'ctrl-btn video-btn recording';
+    videoBtnLabel.textContent = 'Resume';
+    if (videoBadge) {
+      videoBadge.style.display = 'flex';
+      videoBadge.querySelector('.video-chip').textContent = '⏸ VIDEO PAUSED';
+    }
+  } else {
+    // Recording — show stop option. Button click pauses first, long-press stops.
+    // We keep it simple: click = pause, a "Stop Video" button appears in badge
+    btnVideo.className        = 'ctrl-btn video-btn recording';
+    videoBtnLabel.textContent = 'Pause';
+    if (videoBadge) {
+      videoBadge.style.display = 'flex';
+      videoBadge.querySelector('.video-chip').textContent = '⏺ REC VIDEO';
+
+      // Make badge clickable to stop the recording
+      videoBadge.onclick = null;
+      videoBadge.style.cursor = 'pointer';
+      videoBadge.title = 'Click to stop video recording';
+      videoBadge.onclick = () => {
+        if (confirm('Stop video recording and save the video?')) {
+          stopVideoRecording();
+        }
+      };
+    }
+  }
+}
+
+/** Render the video preview panel with player + download/discard */
+function showVideoPreview(dataUrl, byteSize) {
+  if (!videoPreviewPanel || !videoPlayer) return;
+
+  // Set video source
+  videoPlayer.src = dataUrl;
+
+  // Show size label
+  const sizeLabel = $('videoSizeLabel');
+  if (sizeLabel && byteSize) {
+    const mb = (byteSize / (1024 * 1024)).toFixed(1);
+    sizeLabel.textContent = mb + ' MB';
+  }
+
+  // Wire up buttons (remove old listeners by cloning)
+  const oldDl      = $('btnVideoDownload');
+  const oldDiscard = $('btnVideoDiscard');
+  const newDl      = oldDl.cloneNode(true);
+  const newDiscard = oldDiscard.cloneNode(true);
+  oldDl.parentNode.replaceChild(newDl, oldDl);
+  oldDiscard.parentNode.replaceChild(newDiscard, oldDiscard);
+
+  $('btnVideoDownload').addEventListener('click', downloadVideo);
+  $('btnVideoDiscard').addEventListener('click', () => {
+    videoPreviewPanel.style.display = 'none';
+    videoPlayer.src = '';
+    videoDataUrl    = null;
+  });
+
+  videoPreviewPanel.style.display = 'block';
+}
+
+function downloadVideo() {
+  if (!videoDataUrl) { showToast('No video to download', 'error'); return; }
+  const name = sanitizeFilename(
+    (typeof scenarioName !== 'undefined' && scenarioName.value)
+      ? scenarioName.value
+      : 'recording'
+  );
+  const ext = videoDataUrl.includes('video/mp4') ? 'mp4' : 'webm';
+  const a   = document.createElement('a');
+  a.href     = videoDataUrl;
+  a.download = `${name}-${Date.now()}.${ext}`;
+  a.click();
+  showToast('Video downloaded!', 'success');
 }
 
 

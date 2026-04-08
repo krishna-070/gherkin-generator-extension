@@ -1,4 +1,4 @@
-// Injected into every web page. Captures DOM events and
+// Captures DOM events and
 // sends structured action data to the background service worker.
 
 (function () {
@@ -350,7 +350,7 @@
     }
   }, true);
 
- 
+
   //  HOVER / ASSERTION HINTS (Right-click context)
 
   // On right-click, we record a "verify" assertion step

@@ -1,134 +1,126 @@
-// Service Worker -
 // Manages recording state, navigation tracking, message routing
+// + Video recording via offscreen document + tabCapture/desktopCapture
 
 'use strict';
 
-// Global State 
+// ----- Global State -----
 let state = {
-  isRecording: false,
-  isPaused: false,
-  tabId: null,
-  startTime: null,
-  steps: []
+  isRecording:      false,
+  isPaused:         false,
+  tabId:            null,
+  startTime:        null,
+  steps:            [],
+  isVideoRecording: false,
+  isVideoPaused:    false,
+  videoTabId:       null
 };
 
 // ----- Tab Navigation Tracking -----
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (!state.isRecording || state.isPaused) return;
   if (tabId !== state.tabId) return;
-
-  // Capture actual page navigation (not resource loads)
   if (changeInfo.status === 'loading' && changeInfo.url) {
-    // Skip chrome:// and extension pages
     if (changeInfo.url.startsWith('chrome') || changeInfo.url.startsWith('extension')) return;
-
-    // Avoid duplicate consecutive navigate steps to the same URL
     const lastStep = state.steps[state.steps.length - 1];
     if (lastStep && lastStep.type === 'navigate' && lastStep.url === changeInfo.url) return;
-
-    addStep({
-      type: 'navigate',
-      url: changeInfo.url,
-      timestamp: Date.now()
-    });
+    addStep({ type: 'navigate', url: changeInfo.url, timestamp: Date.now() });
   }
 });
 
-// When user switches tabs mid-recording, update tracked tab
 chrome.tabs.onActivated.addListener((activeInfo) => {
-  if (state.isRecording) {
-    state.tabId = activeInfo.tabId;
-  }
+  if (state.isRecording) state.tabId = activeInfo.tabId;
 });
 
-// ----- Message Handler -----
+
+// Offscreen Document Helpers
+
+async function ensureOffscreenDocument() {
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] }).catch(() => []);
+  if (contexts && contexts.length > 0) return;
+  await chrome.offscreen.createDocument({
+    url:           chrome.runtime.getURL('offscreen.html'),
+    reasons:       ['USER_MEDIA'],
+    justification: 'Tab screen capture for session video recording'
+  });
+}
+
+async function closeOffscreenDocument() {
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] }).catch(() => []);
+  if (!contexts || contexts.length === 0) return;
+  await chrome.offscreen.closeDocument().catch(() => {});
+}
+
+
+// Message Handler
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+
+  // Relay VIDEO_READY from offscreen doc to popup
+  if (message.type === 'VIDEO_READY') {
+    state.isVideoRecording = false;
+    state.isVideoPaused    = false;
+    chrome.runtime.sendMessage({
+      type:     'VIDEO_READY',
+      dataUrl:  message.dataUrl,
+      mimeType: message.mimeType,
+      size:     message.size
+    }).catch(() => {});
+    closeOffscreenDocument();
+    broadcastUpdate();
+    return true;
+  }
+
   const handlers = {
-    // Popup requests full state dump
     GET_STATE: () => {
       sendResponse({ ...state });
     },
 
-    // Content script asks if currently recording
     GET_RECORDING_STATE: () => {
       sendResponse({ isRecording: state.isRecording && !state.isPaused });
     },
 
-    // Start fresh recording session
     START_RECORDING: () => {
-      state.steps = [];
+      state.steps       = [];
       state.isRecording = true;
-      state.isPaused = false;
-      state.startTime = Date.now();
-
+      state.isPaused    = false;
+      state.startTime   = Date.now();
       chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         if (tabs[0]) {
           state.tabId = tabs[0].id;
-
-          // Inject content script if not already present
-          chrome.scripting.executeScript({
-            target: { tabId: tabs[0].id },
-            files: ['content.js']
-          }).catch(() => {}); // Already injected = fine
-
-          // Record starting URL
+          chrome.scripting.executeScript({ target: { tabId: tabs[0].id }, files: ['content.js'] }).catch(() => {});
           if (tabs[0].url && !tabs[0].url.startsWith('chrome')) {
-            addStep({
-              type: 'navigate',
-              url: tabs[0].url,
-              timestamp: Date.now()
-            });
+            addStep({ type: 'navigate', url: tabs[0].url, timestamp: Date.now() });
           }
-
-          // Tell content script to start recording
-          chrome.tabs.sendMessage(tabs[0].id, {
-            type: 'SET_RECORDING_STATE',
-            isRecording: true
-          }).catch(() => {});
+          chrome.tabs.sendMessage(tabs[0].id, { type: 'SET_RECORDING_STATE', isRecording: true }).catch(() => {});
         }
       });
-
       sendResponse({ success: true });
     },
 
-    // Stop recording
     STOP_RECORDING: () => {
       state.isRecording = false;
-      state.isPaused = false;
-
+      state.isPaused    = false;
       if (state.tabId) {
-        chrome.tabs.sendMessage(state.tabId, {
-          type: 'SET_RECORDING_STATE',
-          isRecording: false
-        }).catch(() => {});
+        chrome.tabs.sendMessage(state.tabId, { type: 'SET_RECORDING_STATE', isRecording: false }).catch(() => {});
       }
-
       sendResponse({ success: true, steps: state.steps });
     },
 
-    // Toggle pause
     PAUSE_RECORDING: () => {
       state.isPaused = !state.isPaused;
-
       if (state.tabId) {
-        chrome.tabs.sendMessage(state.tabId, {
-          type: 'SET_RECORDING_STATE',
-          isRecording: state.isRecording && !state.isPaused
-        }).catch(() => {});
+        chrome.tabs.sendMessage(state.tabId, { type: 'SET_RECORDING_STATE', isRecording: state.isRecording && !state.isPaused }).catch(() => {});
       }
-
       sendResponse({ isPaused: state.isPaused });
     },
 
-    // Clear all steps
     CLEAR_STEPS: () => {
-      state.steps = [];
+      state.steps     = [];
       state.startTime = state.isRecording ? Date.now() : null;
       broadcastUpdate();
       sendResponse({ success: true });
     },
 
-    // New action from content script
     RECORD_ACTION: () => {
       if (state.isRecording && !state.isPaused) {
         addStep(message.action);
@@ -138,7 +130,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     },
 
-    // Delete a specific step by index
     DELETE_STEP: () => {
       if (message.index >= 0 && message.index < state.steps.length) {
         state.steps.splice(message.index, 1);
@@ -149,13 +140,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     },
 
-    // Edit a step's label/value
     UPDATE_STEP: () => {
       if (state.steps[message.index]) {
-        state.steps[message.index] = {
-          ...state.steps[message.index],
-          ...message.updates
-        };
+        state.steps[message.index] = { ...state.steps[message.index], ...message.updates };
         broadcastUpdate();
         sendResponse({ success: true, steps: state.steps });
       } else {
@@ -163,33 +150,85 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     },
 
-    // Save a scenario to chrome.storage
     SAVE_SCENARIO: () => {
       const { scenario } = message;
       chrome.storage.local.get(['scenarios'], (result) => {
         const scenarios = result.scenarios || [];
         scenarios.push({ ...scenario, id: Date.now() });
-        chrome.storage.local.set({ scenarios }, () => {
-          sendResponse({ success: true, scenarios });
-        });
+        chrome.storage.local.set({ scenarios }, () => { sendResponse({ success: true, scenarios }); });
       });
     },
 
-    // Load all saved scenarios
     GET_SCENARIOS: () => {
-      chrome.storage.local.get(['scenarios'], (result) => {
-        sendResponse({ scenarios: result.scenarios || [] });
-      });
+      chrome.storage.local.get(['scenarios'], (result) => { sendResponse({ scenarios: result.scenarios || [] }); });
     },
 
-    // Delete a saved scenario
     DELETE_SCENARIO: () => {
       chrome.storage.local.get(['scenarios'], (result) => {
         const scenarios = (result.scenarios || []).filter(s => s.id !== message.id);
-        chrome.storage.local.set({ scenarios }, () => {
-          sendResponse({ success: true, scenarios });
-        });
+        chrome.storage.local.set({ scenarios }, () => { sendResponse({ success: true, scenarios }); });
       });
+    },
+
+    // ── Start video capture ──
+    START_VIDEO_RECORDING: async () => {
+      try {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        const tab  = tabs[0];
+        if (!tab) { sendResponse({ success: false, error: 'No active tab found' }); return; }
+
+        chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id }, async (streamId) => {
+          if (chrome.runtime.lastError) {
+            sendResponse({ success: false, error: chrome.runtime.lastError.message });
+            return;
+          }
+          try {
+            await ensureOffscreenDocument();
+
+            // Small delay to ensure offscreen doc listener is ready
+            await new Promise(r => setTimeout(r, 300));
+
+            await chrome.runtime.sendMessage({ type: 'START_VIDEO', target: 'offscreen', streamId });
+
+            state.isVideoRecording = true;
+            state.isVideoPaused    = false;
+            state.videoTabId       = tab.id;
+            broadcastUpdate();
+            sendResponse({ success: true });
+          } catch (e) {
+            await closeOffscreenDocument();
+            sendResponse({ success: false, error: e.message });
+          }
+        });
+      } catch (e) {
+        sendResponse({ success: false, error: e.message });
+      }
+    },
+
+    // ── Stop video capture ──
+    STOP_VIDEO_RECORDING: () => {
+      chrome.runtime.sendMessage({ type: 'STOP_VIDEO', target: 'offscreen' }).catch(() => {});
+      sendResponse({ success: true });
+    },
+
+    // ── Pause video ──
+    PAUSE_VIDEO_RECORDING: () => {
+      chrome.runtime.sendMessage({ type: 'PAUSE_VIDEO', target: 'offscreen' }).catch(() => {});
+      state.isVideoPaused = true;
+      broadcastUpdate();
+      sendResponse({ success: true });
+    },
+
+    // ── Resume video ──
+    RESUME_VIDEO_RECORDING: () => {
+      chrome.runtime.sendMessage({ type: 'RESUME_VIDEO', target: 'offscreen' }).catch(() => {});
+      state.isVideoPaused = false;
+      broadcastUpdate();
+      sendResponse({ success: true });
+    },
+
+    GET_VIDEO_STATE: () => {
+      sendResponse({ isVideoRecording: state.isVideoRecording, isVideoPaused: state.isVideoPaused });
     }
   };
 
@@ -199,22 +238,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse({ error: 'Unknown message type: ' + message.type });
   }
 
-  return true; // Keep channel open for async responses
+  return true;
 });
 
-// ----- Helpers -----
+// ---- Helpers ----
 function addStep(step) {
   state.steps.push(step);
   broadcastUpdate();
 }
 
 function broadcastUpdate() {
-  // Notify popup (if open) of state changes
   chrome.runtime.sendMessage({
-    type: 'STATE_UPDATE',
-    steps: state.steps,
-    isRecording: state.isRecording,
-    isPaused: state.isPaused,
-    startTime: state.startTime
-  }).catch(() => {}); // Popup might be closed — that's fine
+    type:             'STATE_UPDATE',
+    steps:            state.steps,
+    isRecording:      state.isRecording,
+    isPaused:         state.isPaused,
+    startTime:        state.startTime,
+    isVideoRecording: state.isVideoRecording,
+    isVideoPaused:    state.isVideoPaused
+  }).catch(() => {});
 }
